@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Workout Log</title>
+<style>
+  :root{
+    --bg:#111318; --card:#1b1e26; --accent:#4f8cff; --text:#f1f2f6; --muted:#9aa0ac; --border:#2a2e38;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);padding-bottom:70px;}
+  header{padding:16px;position:sticky;top:0;background:var(--bg);z-index:10;border-bottom:1px solid var(--border);}
+  h1{font-size:20px;margin:0 0 12px;}
+  .date-row{display:flex;gap:8px;align-items:center;}
+  input[type=date]{flex:1;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:16px;}
+  .tabs{display:flex;overflow-x:auto;gap:6px;margin-top:12px;padding-bottom:4px;}
+  .tab{flex:0 0 auto;padding:8px 14px;border-radius:20px;background:var(--card);border:1px solid var(--border);color:var(--muted);font-size:14px;white-space:nowrap;cursor:pointer;}
+  .tab.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+  main{padding:16px;max-width:600px;margin:0 auto;}
+  .day-title{font-size:16px;color:var(--muted);margin-bottom:12px;}
+  .ex-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px;}
+  .ex-name{font-weight:600;margin-bottom:8px;font-size:15px;}
+  .ex-fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
+  .field label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px;}
+  .field input{width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);background:#11131a;color:var(--text);font-size:15px;}
+  .remove-btn{float:right;color:#ff6464;background:none;border:none;font-size:13px;cursor:pointer;}
+  .add-btn,.save-btn{display:block;width:100%;padding:14px;border:none;border-radius:12px;font-size:16px;font-weight:600;cursor:pointer;margin-top:10px;}
+  .add-btn{background:transparent;border:1px dashed var(--border);color:var(--muted);}
+  .save-btn{background:var(--accent);color:#fff;}
+  .rest-msg{text-align:center;color:var(--muted);padding:40px 0;}
+  .bottom-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--border);}
+  .bottom-nav button{flex:1;padding:14px;background:none;border:none;color:var(--muted);font-size:15px;}
+  .bottom-nav button.active{color:var(--accent);font-weight:600;}
+  .session{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px;}
+  .session-header{display:flex;justify-content:space-between;align-items:center;}
+  .session-header strong{font-size:15px;}
+  .session-header span{color:var(--muted);font-size:13px;}
+  .session-entry{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--border);font-size:14px;}
+  .session-actions{display:flex;gap:10px;margin-top:8px;}
+  .session-actions button{flex:1;padding:8px;border-radius:8px;border:1px solid var(--border);background:#11131a;color:var(--text);font-size:13px;}
+  .empty{color:var(--muted);text-align:center;padding:30px 0;}
+  h2.view-title{font-size:18px;margin:0 0 12px;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🏋️ Workout Log</h1>
+  <div class="date-row">
+    <input type="date" id="dateInput">
+  </div>
+  <div class="tabs" id="tabs"></div>
+</header>
+
+<main id="logView">
+  <div class="day-title" id="dayTitle"></div>
+  <div id="exerciseList"></div>
+  <div id="restMsg" class="rest-msg" style="display:none;">Rest day — nothing scheduled. Add something below if you want to log extra work.</div>
+  <button class="add-btn" id="addCustomBtn">+ Add exercise</button>
+  <button class="save-btn" id="saveBtn">Save Workout</button>
+</main>
+
+<main id="historyView" style="display:none;">
+  <h2 class="view-title">History</h2>
+  <div id="historyList"></div>
+</main>
+
+<div class="bottom-nav">
+  <button id="navLog" class="active">Today's Workout</button>
+  <button id="navHistory">History</button>
+</div>
+
+<script>
+const PLAN = {
+  Mon:{label:"Monday — Stretching & Upper Body", items:[
+    {n:"Jog (10 min)"},{n:"Stretch (10–15 min)"},{n:"Down-dog / up-dog warmup"},
+    {n:"Mountain climbers (calf)"},{n:"Butterfly stretch (groin)"},{n:"Hurdler stretch (hamstring)"},
+    {n:"Pigeon pose – floor (hip/glute)"},{n:"Bench press",s:"2"},{n:"Chin-ups",s:"2"},
+    {n:"Shoulder press",s:"2"},{n:"Rows",s:"2"}
+  ]},
+  Tue:{label:"Tuesday — Power & Lower Body", items:[
+    {n:"Hops routine"},{n:"Squat jumps"},{n:"Shuttle runs / treadmill sprints (1 min on/off)"},
+    {n:"Barbell squat",s:"2"},{n:"Bulgarian split squat",s:"2"},{n:"Romanian deadlift",s:"2"}
+  ]},
+  Wed:{label:"Wednesday — Stretching & Upper Body", items:[
+    {n:"Jog (10 min)"},{n:"Stretch (10–15 min)"},{n:"Down-dog / up-dog warmup"},
+    {n:"Mountain climbers (calf)"},{n:"Pigeon pose – bench (hip/glute)"},{n:"Half-kneeling hip/quad stretch"},
+    {n:"DB incline press",s:"2"},{n:"Chin-ups",s:"2"},{n:"Tricep pushdowns (superset)",s:"2"},
+    {n:"Lateral raises (superset)",s:"2"},{n:"Bicep curls",s:"2"}
+  ]},
+  Thu:{label:"Thursday — Sprinting & Lower Body", items:[
+    {n:"200m / 400m intervals"},{n:"Tib raises"},{n:"Calf raises"},{n:"Bent-knee calf raises"},
+    {n:"Hip raises",s:"2"},{n:"ATG split squats",s:"2"},{n:"Incline squats",s:"2"}
+  ]},
+  Fri:{label:"Friday — Free / Rest", items:[]},
+  Weekend:{label:"Sat/Sun — Glutes & Abs", items:[
+    {n:"MYRTL routine"},{n:"Core-X routine"},{n:"Chair sit-downs",s:"2"},{n:"Bulgarian split squats",s:"2"}
+  ]}
+};
+const DAY_ORDER=["Mon","Tue","Wed","Thu","Fri","Weekend"];
+const DAY_SHORT={Mon:"Mon",Tue:"Tue",Wed:"Wed",Thu:"Thu",Fri:"Fri",Weekend:"Sat/Sun"};
+
+let currentDay="Mon";
+let customRows=[];
+
+const dateInput=document.getElementById('dateInput');
+const tabsEl=document.getElementById('tabs');
+const dayTitle=document.getElementById('dayTitle');
+const exerciseList=document.getElementById('exerciseList');
+const restMsg=document.getElementById('restMsg');
+const logView=document.getElementById('logView');
+const historyView=document.getElementById('historyView');
+const navLog=document.getElementById('navLog');
+const navHistory=document.getElementById('navHistory');
+
+function todayStr(){
+  const d=new Date();
+  return d.toISOString().slice(0,10);
+}
+function dayKeyFromDate(dateStr){
+  const d=new Date(dateStr+"T00:00:00");
+  const map=["Weekend","Mon","Tue","Wed","Thu","Fri","Weekend"];
+  return map[d.getDay()];
+}
+
+function renderTabs(){
+  tabsEl.innerHTML="";
+  DAY_ORDER.forEach(day=>{
+    const btn=document.createElement('div');
+    btn.className='tab'+(day===currentDay?' active':'');
+    btn.textContent=DAY_SHORT[day];
+    btn.onclick=()=>{currentDay=day; customRows=[]; renderTabs(); renderExercises();};
+    tabsEl.appendChild(btn);
+  });
+}
+
+function makeFieldHTML(idx,field,label,value){
+  return `<div class="field"><label>${label}</label><input type="text" data-idx="${idx}" data-field="${field}" value="${value||''}"></div>`;
+}
+
+function renderExercises(){
+  const plan=PLAN[currentDay];
+  dayTitle.textContent=plan.label;
+  exerciseList.innerHTML="";
+  const allItems=[...plan.items.map(i=>({...i})), ...customRows];
+  if(allItems.length===0){
+    restMsg.style.display='block';
+  } else {
+    restMsg.style.display='none';
+    allItems.forEach((item,idx)=>{
+      const card=document.createElement('div');
+      card.className='ex-card';
+      const isCustom = idx>=plan.items.length;
+      card.innerHTML=`
+        <div class="ex-name">${item.n}${isCustom?' <button class="remove-btn" data-remove="'+idx+'">remove</button>':''}</div>
+        <div class="ex-fields">
+          ${makeFieldHTML(idx,'s','Sets',item.s)}
+          ${makeFieldHTML(idx,'r','Reps',item.r)}
+          ${makeFieldHTML(idx,'w','Weight',item.w)}
+        </div>`;
+      exerciseList.appendChild(card);
+    });
+    exerciseList.querySelectorAll('.remove-btn').forEach(btn=>{
+      btn.onclick=(e)=>{
+        const idx=parseInt(e.target.dataset.remove);
+        const customIdx=idx-plan.items.length;
+        customRows.splice(customIdx,1);
+        renderExercises();
+      };
+    });
+  }
+}
+
+document.getElementById('addCustomBtn').onclick=()=>{
+  const name=prompt("Exercise name:");
+  if(name && name.trim()){
+    customRows.push({n:name.trim()});
+    renderExercises();
+  }
+};
+
+function collectEntries(){
+  const plan=PLAN[currentDay];
+  const allItems=[...plan.items.map(i=>({...i})), ...customRows];
+  const inputs=exerciseList.querySelectorAll('input');
+  const data={};
+  inputs.forEach(inp=>{
+    const idx=inp.dataset.idx, field=inp.dataset.field;
+    data[idx]=data[idx]||{};
+    data[idx][field]=inp.value.trim();
+  });
+  const entries=[];
+  allItems.forEach((item,idx)=>{
+    const vals=data[idx]||{};
+    const s=vals.s!==undefined?vals.s:(item.s||'');
+    const r=vals.r||'';
+    const w=vals.w||'';
+    if(s||r||w){
+      entries.push({exercise:item.n, sets:s, reps:r, weight:w});
+    }
+  });
+  return entries;
+}
+
+function loadSessions(){
+  return JSON.parse(localStorage.getItem('workoutSessions')||'[]');
+}
+function saveSessions(s){
+  localStorage.setItem('workoutSessions', JSON.stringify(s));
+}
+
+document.getElementById('saveBtn').onclick=()=>{
+  const entries=collectEntries();
+  if(entries.length===0){
+    alert("Nothing to save — fill in at least one field.");
+    return;
+  }
+  const sessions=loadSessions();
+  const session={
+    id: Date.now().toString(),
+    date: dateInput.value,
+    day: currentDay,
+    dayLabel: PLAN[currentDay].label,
+    entries
+  };
+  sessions.push(session);
+  saveSessions(sessions);
+  alert("Workout saved!");
+  customRows=[];
+  renderExercises();
+};
+
+function renderHistory(){
+  const historyList=document.getElementById('historyList');
+  const sessions=loadSessions().sort((a,b)=> b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  if(sessions.length===0){
+    historyList.innerHTML='<div class="empty">No saved workouts yet.</div>';
+    return;
+  }
+  historyList.innerHTML="";
+  sessions.forEach(sess=>{
+    const div=document.createElement('div');
+    div.className='session';
+    div.innerHTML=`
+      <div class="session-header">
+        <strong>${sess.date}</strong>
+        <span>${sess.dayLabel}</span>
+      </div>
+      ${sess.entries.map(e=>`<div class="session-entry"><span>${e.exercise}</span><span>${e.sets||'-'} x ${e.reps||'-'} @ ${e.weight||'-'}</span></div>`).join('')}
+      <div class="session-actions">
+        <button data-load="${sess.id}">Load / Edit</button>
+        <button data-del="${sess.id}">Delete</button>
+      </div>`;
+    historyList.appendChild(div);
+  });
+  historyList.querySelectorAll('[data-del]').forEach(btn=>{
+    btn.onclick=()=>{
+      if(confirm("Delete this workout log?")){
+        let sessions=loadSessions().filter(s=>s.id!==btn.dataset.del);
+        saveSessions(sessions);
+        renderHistory();
+      }
+    };
+  });
+  historyList.querySelectorAll('[data-load]').forEach(btn=>{
+    btn.onclick=()=>{
+      const sess=loadSessions().find(s=>s.id===btn.dataset.load);
+      if(!sess) return;
+      dateInput.value=sess.date;
+      currentDay=sess.day;
+      renderTabs();
+      customRows=[];
+      const plan=PLAN[currentDay];
+      const planNames=plan.items.map(i=>i.n);
+      sess.entries.forEach(e=>{
+        if(!planNames.includes(e.exercise)){
+          customRows.push({n:e.exercise, s:e.sets, r:e.reps, w:e.weight});
+        }
+      });
+      renderExercises();
+      sess.entries.forEach(e=>{
+        const nameIdx=[...plan.items.map(i=>i.n), ...customRows.map(c=>c.n)].indexOf(e.exercise);
+        if(nameIdx>=0){
+          const inp_s=exerciseList.querySelector(`input[data-idx="${nameIdx}"][data-field="s"]`);
+          const inp_r=exerciseList.querySelector(`input[data-idx="${nameIdx}"][data-field="r"]`);
+          const inp_w=exerciseList.querySelector(`input[data-idx="${nameIdx}"][data-field="w"]`);
+          if(inp_s) inp_s.value=e.sets||'';
+          if(inp_r) inp_r.value=e.reps||'';
+          if(inp_w) inp_w.value=e.weight||'';
+        }
+      });
+      showView('log');
+    };
+  });
+}
+
+function showView(view){
+  if(view==='log'){
+    logView.style.display='block'; historyView.style.display='none';
+    navLog.classList.add('active'); navHistory.classList.remove('active');
+  } else {
+    logView.style.display='none'; historyView.style.display='block';
+    navLog.classList.remove('active'); navHistory.classList.add('active');
+    renderHistory();
+  }
+}
+navLog.onclick=()=>showView('log');
+navHistory.onclick=()=>showView('history');
+
+dateInput.onchange=()=>{
+  currentDay=dayKeyFromDate(dateInput.value);
+  customRows=[];
+  renderTabs();
+  renderExercises();
+};
+
+dateInput.value=todayStr();
+currentDay=dayKeyFromDate(dateInput.value);
+renderTabs();
+renderExercises();
+</script>
+</body>
+</html>
